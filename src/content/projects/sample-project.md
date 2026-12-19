@@ -1,9 +1,10 @@
 ---
-title: 示例作品
+title: "1"
 cover: ""
 link: "https://example.com"
-description: 一句话说明这个作品是什么、你做了什么。
+description: "一句话说明这个作品是什么、你做了什么。"
 order: 1
+lang: "zh_CN"
 ---
 
 在这里写作品的完整过程。文字和图片可以自由穿插，作品详情页会用与文章相同的 Markdown 渲染。
