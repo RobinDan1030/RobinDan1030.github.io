@@ -1,0 +1,23 @@
+{
+  "themeColorHue": 250,
+  "lang": "zh_CN",
+  "features": {
+    "rss": true,
+    "katex": true,
+    "robots": true
+  },
+  "postsPerPage": 8,
+  "banner": {
+    "src": "",
+    "position": "center"
+  },
+  "shareImage": "",
+  "verification": {
+    "google": "",
+    "bing": ""
+  },
+  "analytics": {
+    "id": "",
+    "showOnSite": false
+  }
+}
