@@ -1,0 +1,93 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # 主题文件还没复制进来时，这次提交不该发红
+      - id: check
+        run: |
+          if [ -f .site.json ]; then echo "ready=1" >> "$GITHUB_OUTPUT"; else echo "ready=0" >> "$GITHUB_OUTPUT"; fi
+
+      # 包管理器、Node 版本、构建命令全部由 .site.json 决定，任何主题共用这一份 workflow
+      - id: config
+        if: steps.check.outputs.ready == '1'
+        run: |
+          node -e 'const m=require("./.site.json");const b=m.build;console.log("PM="+b.packageManager);console.log("NODE_VERSION="+b.node);console.log("BUILD_CMD="+b.command);console.log("OUT_DIR="+b.output);console.log("REWRITE_BASE="+(b.rewriteBase?"1":"0"))' >> "$GITHUB_ENV"
+          if [ "${{ github.event.repository.name }}" = "${{ github.repository_owner }}.github.io" ]; then
+            echo "BASE_PATH=/" >> "$GITHUB_ENV"
+          else
+            echo "BASE_PATH=/${{ github.event.repository.name }}/" >> "$GITHUB_ENV"
+          fi
+          echo "SITE_URL=https://${{ github.repository_owner }}.github.io" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.check.outputs.ready == '1'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.check.outputs.ready == '1' && env.PM == 'pnpm'
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        if: steps.check.outputs.ready == '1' && env.PM == 'bun'
+
+      - name: Install
+        if: steps.check.outputs.ready == '1'
+        run: |
+          case "$PM" in
+            pnpm) pnpm install --frozen-lockfile ;;
+            npm) npm ci ;;
+            bun) bun install --frozen-lockfile ;;
+            *) echo "unknown packageManager: $PM"; exit 1 ;;
+          esac
+
+      - name: Build
+        if: steps.check.outputs.ready == '1'
+        run: ${{ env.BUILD_CMD }}
+
+      - name: Rewrite base path
+        if: steps.check.outputs.ready == '1' && env.REWRITE_BASE == '1'
+        run: node scripts/colophon-base.mjs
+
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+        if: steps.check.outputs.ready == '1'
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.check.outputs.ready == '1'
+        with:
+          path: ${{ env.OUT_DIR }}
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.ready == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
